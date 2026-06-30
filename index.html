@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>위드영어 프리미엄 한글 카드 (버그 수정 및 완벽 셔플 적용)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Nanum+Gothic:wght@400;700;800&family=Noto+Serif+KR:wght@700&display=swap');
+        
+        body { 
+            font-family: 'Gaegu', 'Nanum Gothic', sans-serif; 
+            user-select: none; -webkit-user-select: none; 
+            background: #fdfaf0; 
+            margin: 0; padding: 0;
+            height: 100dvh; 
+            overflow: hidden; 
+            touch-action: manipulation;
+        }
+        
+        .readable-text { font-family: 'Nanum Gothic', sans-serif; font-weight: 700; }
+        .hanja-text { font-family: 'Noto Serif KR', serif; }
+        
+        .hangeul-elkonin-grid { display: grid; gap: 6px; width: 100%; max-width: 220px; transition: all 0.3s ease; margin: 0 auto; }
+        .shape-v-vowel { grid-template-areas: "cho jung"; grid-template-columns: 1fr 1fr; height: 90px; }
+        .shape-h-vowel { grid-template-areas: "cho" "jung"; grid-template-rows: 1fr 1fr; height: 120px; max-width: 90px; }
+        .shape-v-batchim { grid-template-areas: "cho jung" "jong jong"; grid-template-columns: 1fr 1fr; grid-template-rows: 80px 50px; }
+        .shape-h-batchim { grid-template-areas: "cho" "jung" "jong"; grid-template-rows: 50px 50px 40px; height: 150px; max-width: 100px; }
+        .shape-complex-vowel { grid-template-areas: "cho jung2" "jung1 jung2"; grid-template-columns: 1.1fr 1fr; grid-template-rows: 1fr 1fr; height: 100px; }
+        .shape-complex-batchim { grid-template-areas: "cho jung2" "jung1 jung2" "jong jong"; grid-template-columns: 1.1fr 1fr; grid-template-rows: 45px 45px 50px; }
+
+        .area-cho { grid-area: cho; } .area-jung { grid-area: jung; } .area-jung1 { grid-area: jung1; } .area-jung2 { grid-area: jung2; } .area-jong { grid-area: jong; }
+        
+        .elkonin-box { border: 2px dashed #cbd5e1; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; background-color: rgba(255, 255, 255, 0.75); padding: 2px; }
+        .elkonin-box.area-jung1, .elkonin-box.area-jung2 { border-color: #fcd34d; background-color: rgba(254, 243, 199, 0.4); }
+        
+        .puzzle-piece { width: 100%; height: 100%; font-size: 1.5rem; display: flex; align-items: center; justify-content: center; border: none !important; box-shadow: none !important; }
+
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+        .shake-effect { animation: shake 0.4s ease-in-out; }
+        @keyframes scaleUp { 0% { transform: scale(0.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+        .animate-scale-up { animation: scaleUp 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+        
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="flex flex-col items-center w-full bg-[#fdfaf0]">
+
+<div class="w-full max-w-md h-full flex flex-col relative px-3 py-2 gap-2">
+    <div class="flex-none bg-white/90 rounded-2xl shadow-sm border border-[#e6dbca] p-2 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+            <button id="unlock-audio-btn" class="px-4 py-1.5 rounded-full text-xs font-bold bg-[#ff5a5f] text-white shadow-md animate-pulse">
+                🔊 시작 전 터치!
+            </button>
+            <div id="hearts-container" class="flex gap-1 text-xl text-red-500"></div>
+        </div>
+        
+        <div class="flex overflow-x-auto no-scrollbar gap-1 pb-1">
+            <button onclick="changeCategory('all')" id="cat-all" class="flex-none px-3 py-1 rounded-lg text-sm font-bold bg-[#ff9f1c] text-white">전체</button>
+            <button onclick="changeCategory('elementary')" id="cat-elementary" class="flex-none px-3 py-1 rounded-lg text-sm font-bold bg-gray-100 text-gray-600">초등/동사</button>
+            <button onclick="changeCategory('hanja')" id="cat-hanja" class="flex-none px-3 py-1 rounded-lg text-sm font-bold bg-[#4a90e2] text-white">어문회(8·7급)</button>
+            <button onclick="changeCategory('animal')" id="cat-animal" class="flex-none px-3 py-1 rounded-lg text-sm font-bold bg-gray-100 text-gray-600">동물</button>
+            <button onclick="changeCategory('food')" id="cat-food" class="flex-none px-3 py-1 rounded-lg text-sm font-bold bg-gray-100 text-gray-600">음식</button>
+            <button onclick="changeCategory('object')" id="cat-object" class="flex-none px-3 py-1 rounded-lg text-sm font-bold bg-gray-100 text-gray-600">물건</button>
+            <button onclick="changeCategory('home')" id="cat-home" class="flex-none px-3 py-1 rounded-lg text-sm font-bold bg-gray-100 text-gray-600">가전/가구</button>
+            <button onclick="changeCategory('job')" id="cat-job" class="flex-none px-3 py-1 rounded-lg text-sm font-bold bg-gray-100 text-gray-600">직업</button>
+            <button onclick="changeCategory('nature')" id="cat-nature" class="flex-none px-3 py-1 rounded-lg text-sm font-bold bg-gray-100 text-gray-600">자연/우주</button>
+        </div>
+        <div class="flex overflow-x-auto no-scrollbar gap-1">
+            <button onclick="changeDifficulty('easy')" id="diff-easy" class="flex-none px-3 py-1 rounded-lg text-sm font-bold bg-[#ff5a5f] text-white">1단계(정답만)</button>
+            <button onclick="changeDifficulty('normal')" id="diff-normal" class="flex-none px-3 py-1 rounded-lg text-sm font-bold bg-gray-100 text-gray-600">2단계(함정2)</button>
+            <button onclick="changeDifficulty('hard')" id="diff-hard" class="flex-none px-3 py-1 rounded-lg text-sm font-bold bg-gray-100 text-gray-600">3단계(함정4)</button>
+        </div>
+    </div>
+
+    <div class="flex-1 flex flex-col items-center justify-center bg-white rounded-2xl border-2 border-[#e6dbca] shadow-sm relative min-h-0">
+        <span id="stage-badge" class="absolute top-2 left-3 bg-[#ff9f1c] text-white text-xs px-3 py-1 rounded-full font-bold">카드 1번</span>
+        
+        <div id="card-emoji" class="text-7xl md:text-8xl mt-2 filter drop-shadow-md"></div>
+        
+        <div class="mt-4 flex flex-col items-center">
+            <div id="hanja-display" class="text-2xl text-[#8b7355] font-bold mb-1 hidden tracking-[0.3em] hanja-text"></div>
+            
+            <div id="word-display-container" class="bg-[#f4ebd9] px-6 py-2 rounded-xl border border-[#dfd0b8] flex items-center justify-center min-w-[120px] cursor-pointer hover:scale-105 transition-transform shadow-sm">
+                <div id="word-display" class="text-3xl font-bold text-[#3d2516] tracking-widest readable-text flex items-center gap-1 justify-center"></div>
+            </div>
+        </div>
+        <div id="word-hint-text" class="text-xs text-gray-400 mt-1 h-4 font-bold transition-opacity duration-300 opacity-0">👆 글자를 터치해서 듣기</div>
+    </div>
+
+    <div class="flex-none flex flex-col bg-[#faf6ee] rounded-2xl border-2 border-[#ebdcb9] p-3 gap-3">
+        <div class="bg-[#ecdcb9] rounded-xl p-3 border-2 border-b-4 border-[#c9b996] shadow-inner flex items-center justify-center min-h-[140px]" id="board-parent">
+            <div id="elkonin-frame" class="hangeul-elkonin-grid"></div>
+        </div>
+        
+        <div class="text-center font-bold text-[#6f4e37] text-sm">🎒 블록을 터치해서 빈칸에 넣으세요</div>
+        <div id="blocks-pool" class="flex flex-wrap gap-2 justify-center items-center bg-white p-2 rounded-xl border border-dashed border-[#dcc9ae] min-h-[60px]"></div>
+    </div>
+</div>
+
+<script>
+let isAudioUnlocked = false;
+let koreanVoice = null;
+
+function initVoices() {
+    let voices = window.speechSynthesis.getVoices();
+    koreanVoice = voices.find(v => v.lang === 'ko-KR' || v.lang === 'ko_KR') || voices[0];
+}
+if ('speechSynthesis' in window) { 
+    window.speechSynthesis.onvoiceschanged = initVoices; 
+    initVoices(); 
+}
+
+document.getElementById('unlock-audio-btn').addEventListener('click', function() {
+    if (!isAudioUnlocked && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance('시작!'); 
+        u.lang = 'ko-KR'; if (koreanVoice) u.voice = koreanVoice;
+        u.volume = 1; u.rate = 1.2;
+        window.speechSynthesis.speak(u);
+        isAudioUnlocked = true;
+        this.classList.remove('bg-[#ff5a5f]', 'animate-pulse');
+        this.classList.add('bg-green-500');
+        this.innerText = '✅ 준비완료';
+    }
+});
+
+function playTextSound(text, isWord = false) {
+    if (!('speechSynthesis' in window) || !isAudioUnlocked) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ko-KR'; if (koreanVoice) u.voice = koreanVoice;
+    u.rate = isWord ? 0.8 : 1.0; 
+    u.pitch = 1.1; u.volume = 1;
+    window.speechSynthesis.speak(u);
+}
+
+document.getElementById('word-display-container').addEventListener('click', () => {
+    const inc = document.getElementById('incomplete-char');
+    if (activeCard && (!inc || inc.innerText !== "？")) {
+        playTextSound(activeCard.word, true);
+    }
+});
+
+const CHO = ["ㄱ","ㄲ","ㄴ","ㄷ","ㄸ","ㄹ","ㅁ","ㅂ","ㅃ","ㅅ","ㅆ","ㅇ","ㅈ","ㅉ","ㅊ","ㅋ","ㅌ","ㅍ","ㅎ"];
+const JUNG = ["ㅏ","ㅐ","ㅑ","ㅒ","ㅓ","ㅔ","ㅕ","ㅖ","ㅗ","ㅘ","ㅙ","ㅚ","ㅛ","ㅜ","ㅝ","ㅞ","ㅟ","ㅠ","ㅡ","ㅢ","ㅣ"];
+const JONG = ["","ㄱ","ㄲ","ㄳ","ㄴ","ㄵ","ㄶ","ㄷ","ㄹ","ㄺ","ㄻ","ㄼ","ㄽ","ㄾ","ㄿ","ㅀ","ㅁ","ㅂ","ㅄ","ㅅ","ㅆ","ㅇ","ㅈ","ㅊ","ㅋ","ㅌ","ㅍ","ㅎ"];
+
+function parseHangul(char) {
+    const code = char.charCodeAt(0) - 0xAC00;
+    if (code < 0 || code > 11171) return null;
+    const choIdx = Math.floor(code / 28 / 21); const jungIdx = Math.floor(code / 28) % 21; const jongIdx = code % 28;
+    let shape = ''; let m = [];
+    const verticalIndices = [0,1,2,3,4,5,6,7,20]; const horizontalIndices = [8,12,13,17,18];
+    const complexMap = { 9: ['ㅗ','ㅏ'], 10: ['ㅗ','ㅐ'], 11: ['ㅗ','ㅣ'], 14: ['ㅜ','ㅓ'], 15: ['ㅜ','ㅔ'], 16: ['ㅜ','ㅣ'], 19: ['ㅡ','ㅣ'] };
+    if (verticalIndices.includes(jungIdx)) { shape = jongIdx === 0 ? 'shape-v-vowel' : 'shape-v-batchim'; m = [JUNG[jungIdx]]; } 
+    else if (horizontalIndices.includes(jungIdx)) { shape = jongIdx === 0 ? 'shape-h-vowel' : 'shape-h-batchim'; m = [JUNG[jungIdx]]; } 
+    else { shape = jongIdx === 0 ? 'shape-complex-vowel' : 'shape-complex-batchim'; m = complexMap[jungIdx]; }
+    return { c: CHO[choIdx], m: m, b: JONG[jongIdx], shape: shape };
+}
+
+const wordDatabase = [
+    {w:"학교", h:"學校", e:"🏫", cat:"hanja"}, {w:"교실", h:"敎室", e:"🪑", cat:"hanja"}, {w:"학생", h:"學生", e:"🎒", cat:"hanja"},
+    {w:"선생", h:"先生", e:"🧑‍🏫", cat:"hanja"}, {w:"부모", h:"父母", e:"👨‍👩‍👧‍👦", cat:"hanja"}, {w:"형제", h:"兄弟", e:"👬", cat:"hanja"},
+    {w:"남녀", h:"男女", e:"👫", cat:"hanja"}, {w:"국가", h:"國家", e:"🇰🇷", cat:"hanja"}, {w:"대문", h:"大門", e:"🚪", cat:"hanja"},
+    {w:"강산", h:"江山", e:"🏞️", cat:"hanja"}, {w:"천지", h:"天地", e:"🌌", cat:"hanja"}, {w:"일월", h:"日月", e:"🌞", cat:"hanja"},
+    {w:"동서", h:"東西", e:"🧭", cat:"hanja"}, {w:"남북", h:"南北", e:"⬆️", cat:"hanja"}, {w:"춘하", h:"春夏", e:"🌸", cat:"hanja"},
+    {w:"추동", h:"秋冬", e:"❄️", cat:"hanja"}, {w:"군인", h:"軍人", e:"🪖", cat:"hanja"}, {w:"농부", h:"農夫", e:"🧑‍🌾", cat:"hanja"},
+    {w:"청년", h:"靑年", e:"🧑", cat:"hanja"}, {w:"소년", h:"少年", e:"👦", cat:"hanja"}, {w:"가족", h:"家族", e:"🏠", cat:"hanja"},
+    {w:"일기", h:"日記", e:"📓", cat:"hanja"}, {w:"매일", h:"每日", e:"📅", cat:"hanja"}, {w:"휴일", h:"休日", e:"📅", cat:"hanja"},
+    {w:"동물", h:"動物", e:"🦁", cat:"hanja"}, {w:"식물", h:"植物", e:"🌱", cat:"hanja"}, {w:"수족", h:"手足", e:"🖐️", cat:"hanja"},
+    {w:"인구", h:"人口", e:"👥", cat:"hanja"}, {w:"백색", h:"白色", e:"⚪", cat:"hanja"}, {w:"흑색", h:"黑色", e:"⚫", cat:"hanja"},
+    {w:"청색", h:"靑色", e:"🔵", cat:"hanja"}, {w:"만물", h:"萬物", e:"🌍", cat:"hanja"}, {w:"산천", h:"山川", e:"⛰️", cat:"hanja"},
+    {w:"평안", h:"平安", e:"🕊️", cat:"hanja"}, {w:"대장", h:"大長", e:"🎖️", cat:"hanja"}, {w:"촌장", h:"村長", e:"👴", cat:"hanja"},
+    {w:"수목", h:"水木", e:"🌲", cat:"hanja"}, {w:"해수", h:"海水", e:"🌊", cat:"hanja"}, {w:"전기", h:"電氣", e:"⚡", cat:"hanja"},
+    {w:"공중", h:"空中", e:"☁️", cat:"hanja"}, {w:"문학", h:"文學", e:"📖", cat:"hanja"}, {w:"국사", h:"國史", e:"📜", cat:"hanja"},
+    {w:"인사", h:"人事", e:"🙇", cat:"hanja"}, {w:"수업", h:"授業", e:"🎓", cat:"hanja"}, {w:"수학", h:"數學", e:"📐", cat:"hanja"},
+    {w:"국어", h:"國語", e:"📚", cat:"hanja"}, {w:"한자", h:"漢字", e:"✍️", cat:"hanja"}, {w:"생명", h:"生命", e:"🌱", cat:"hanja"},
+    {w:"동생", h:"同生", e:"👶", cat:"hanja"}, {w:"조상", h:"祖上", e:"🧓", cat:"hanja"}, {w:"장군", h:"將軍", e:"🏇", cat:"hanja"},
+    {w:"명장", h:"名將", e:"🏅", cat:"hanja"}, {w:"왕실", h:"王室", e:"👑", cat:"hanja"}, {w:"대기", h:"大氣", e:"🌬️", cat:"hanja"},
+    {w:"우주", h:"宇宙", e:"🌌", cat:"hanja"}, {w:"공간", h:"空間", e:"🪐", cat:"hanja"}, {w:"식당", h:"食堂", e:"🍽️", cat:"hanja"},
+    {w:"교문", h:"校門", e:"🏫", cat:"hanja"}, {w:"교장", h:"校長", e:"👨‍🏫", cat:"hanja"}, {w:"교사", h:"敎師", e:"👩‍🏫", cat:"hanja"},
+
+    {w:"가위", e:"✂️", cat:"elementary"}, {w:"풀", e:"🧴", cat:"elementary"}, {w:"지우개", e:"🧽", cat:"elementary"},
+    {w:"연필", e:"✏️", cat:"elementary"}, {w:"필통", e:"👝", cat:"elementary"}, {w:"색연필", e:"🖍️", cat:"elementary"},
+    {w:"물감", e:"🎨", cat:"elementary"}, {w:"붓", e:"🖌️", cat:"elementary"}, {w:"도화지", e:"📃", cat:"elementary"},
+    {w:"책상", e:"🪑", cat:"elementary"}, {w:"의자", e:"🪑", cat:"elementary"}, {w:"칠판", e:" blackboard", cat:"elementary"},
+    {w:"분필", e:"🖍️", cat:"elementary"}, {w:"공책", e:"📓", cat:"elementary"}, {w:"가방", e:"🎒", cat:"elementary"},
+    {w:"숙제", e:"📝", cat:"elementary"}, {w:"시험", e:"💯", cat:"elementary"}, {w:"정답", e:"⭕", cat:"elementary"},
+    {w:"시간표", e:"🗓️", cat:"elementary"}, {w:"짝꿍", e:"👫", cat:"elementary"}, {w:"소풍", e:"🎒", cat:"elementary"},
+    {w:"급식", e:"🍱", cat:"elementary"}, {w:"방학", e:"🏖️", cat:"elementary"}, {w:"상장", e:"📜", cat:"elementary"},
+    {w:"달리다", e:"🏃", cat:"elementary"}, {w:"마시다", e:"🥤", cat:"elementary"}, {w:"맑다", e:"☀️", cat:"elementary"},
+    {w:"앉다", e:"🧎", cat:"elementary"}, {w:"그리다", e:"✍️", cat:"elementary"}, {w:"자다", e:"😴", cat:"elementary"},
+    {w:"춤추다", e:"💃", cat:"elementary"}, {w:"수영하다", e:"🏊", cat:"elementary"}, {w:"노래하다", e:"🎤", cat:"elementary"},
+    {w:"웃다", e:"😄", cat:"elementary"}, {w:"울다", e:"😭", cat:"elementary"}, {w:"지각하다", e:"🏃‍♂️", cat:"elementary"},
+    {w:"만들다", e:"🛠️", cat:"elementary"}, {w:"걷다", e:"🚶", cat:"elementary"}, {w:"뛰다", e:"🏃", cat:"elementary"},
+    {w:"먹다", e:"🍽️", cat:"elementary"}, {w:"입다", e:"👕", cat:"elementary"}, {w:"벗다", e:"🧥", cat:"elementary"},
+    {w:"씻다", e:"🚿", cat:"elementary"}, {w:"읽다", e:"📖", cat:"elementary"}, {w:"쓰다", e:"✍️", cat:"elementary"},
+    {w:"놀다", e:"🤹", cat:"elementary"}, {w:"보이다", e:"👀", cat:"elementary"}, {w:"듣다", e:"👂", cat:"elementary"},
+    {w:"서다", e:"🧍", cat:"elementary"}, {w:"눕다", e:"🛌", cat:"elementary"},
+
+    {w:"고양이", e:"🐱", cat:"animal"}, {w:"강아지", e:"🐶", cat:"animal"}, {w:"사자", e:"🦁", cat:"animal"},
+    {w:"호랑이", e:"🐯", cat:"animal"}, {w:"토끼", e:"🐰", cat:"animal"}, {w:"원숭이", e:"🐵", cat:"animal"},
+    {w:"돼지", e:"🐷", cat:"animal"}, {w:"곰", e:"🐻", cat:"animal"}, {w:"기린", e:"🦒", cat:"animal"},
+    {w:"코끼리", e:"🐘", cat:"animal"}, {w:"거북이", e:"🐢", cat:"animal"}, {w:"악어", e:"🐊", cat:"animal"},
+    {w:"펭귄", e:"🐧", cat:"animal"}, {w:"고래", e:"🐳", cat:"animal"}, {w:"상어", e:"🦈", cat:"animal"},
+    {w:"독수리", e:"🦅", cat:"animal"}, {w:"여우", e:"🦊", cat:"animal"}, {w:"늑대", e:"🐺", cat:"animal"},
+    {w:"문어", e:"🐙", cat:"animal"}, {w:"오징어", e:"🦑", cat:"animal"}, {w:"나비", e:"🦋", cat:"animal"},
+    {w:"개미", e:"🐜", cat:"animal"}, {w:"코알라", e:"🐨", cat:"animal"}, {w:"캥거루", e:"🦘", cat:"animal"},
+    {w:"판다", e:"🐼", cat:"animal"}, {w:"치타", e:"🐆", cat:"animal"}, {w:"표범", e:"🐆", cat:"animal"},
+    {w:"코뿔소", e:"🦏", cat:"animal"}, {w:"물소", e:"🐃", cat:"animal"}, {w:"얼룩말", e:"🦓", cat:"animal"},
+    {w:"낙타", e:"🐫", cat:"animal"}, {w:"라마", e:"🦙", cat:"animal"}, {w:"라쿤", e:"🦝", cat:"animal"},
+    {w:"스컹크", e:"🦨", cat:"animal"}, {w:"고릴라", e:"🦍", cat:"animal"}, {w:"다람쥐", e:"🐿️", cat:"animal"},
+    {w:"고슴도치", e:"🦔", cat:"animal"}, {w:"수달", e:"🦦", cat:"animal"}, {w:"박쥐", e:"🦇", cat:"animal"},
+    {w:"병아리", e:"🐥", cat:"animal"}, {w:"오리", e:"🦆", cat:"animal"}, {w:"백조", e:"🦢", cat:"animal"},
+    {w:"타조", e:"🦤", cat:"animal"}, {w:"하마", e:"🦛", cat:"animal"}, {w:"사슴", e:"🦌", cat:"animal"},
+
+    {w:"사과", e:"🍎", cat:"food"}, {w:"바나나", e:"🍌", cat:"food"}, {w:"포도", e:"🍇", cat:"food"},
+    {w:"수박", e:"🍉", cat:"food"}, {w:"딸기", e:"🍓", cat:"food"}, {w:"당근", e:"🥕", cat:"food"},
+    {w:"감자", e:"🥔", cat:"food"}, {w:"우유", e:"🥛", cat:"food"}, {w:"피자", e:"🍕", cat:"food"},
+    {w:"햄버거", e:"🍔", cat:"food"}, {w:"아이스크림", e:"🍦", cat:"food"}, {w:"빵", e:"🍞", cat:"food"},
+    {w:"케이크", e:"🎂", cat:"food"}, {w:"김밥", e:"🍙", cat:"food"}, {w:"과자", e:"🍪", cat:"food"},
+    {w:"초콜릿", e:"🍫", cat:"food"}, {w:"주스", e:"🧃", cat:"food"}, {w:"토마토", e:"🍅", cat:"food"},
+    {w:"양파", e:"🧅", cat:"food"}, {w:"마늘", e:"🧄", cat:"food"}, {w:"버섯", e:"🍄", cat:"food"},
+    {w:"고기", e:"🥩", cat:"food"}, {w:"달걀", e:"🥚", cat:"food"}, {w:"치즈", e:"🧀", cat:"food"},
+    {w:"샐러드", e:"🥗", cat:"food"}, {w:"볶음밥", e:"🥘", cat:"food"}, {w:"비빔밥", e:"🍲", cat:"food"},
+    {w:"찌개", e:"🍲", cat:"food"}, {w:"반찬", e:"🍱", cat:"food"}, {w:"김치", e:"🥬", cat:"food"},
+    {w:"불고기", e:"🥩", cat:"food"}, {w:"돈까스", e:"🍛", cat:"food"}, {w:"짬뽕", e:"🍜", cat:"food"},
+    {w:"파스타", e:"🍝", cat:"food"}, {w:"샌드위치", e:"🥪", cat:"food"}, {w:"핫도그", e:"🌭", cat:"food"},
+    {w:"타코", e:"🌮", cat:"food"}, {w:"도넛", e:"🍩", cat:"food"}, {w:"만두", e:"🥟", cat:"food"},
+    {w:"라면", e:"🍜", cat:"food"}, {w:"우동", e:"🍜", cat:"food"}, {w:"국수", e:"🍜", cat:"food"},
+    {w:"떡볶이", e:"🥘", cat:"food"}, {w:"튀김", e:"🍤", cat:"food"}, {w:"어묵", e:"🍢", cat:"food"},
+
+    {w:"거울", e:"🪞", cat:"object"}, {w:"비누", e:"🧼", cat:"object"}, {w:"칫솔", e:"🪥", cat:"object"},
+    {w:"치약", e:"🪥", cat:"object"}, {w:"수건", e:"🧖", cat:"object"}, {w:"이불", e:"🛌", cat:"object"},
+    {w:"베개", e:"💤", cat:"object"}, {w:"휴지", e:"🧻", cat:"object"}, {w:"시계", e:"⏰", cat:"object"},
+    {w:"안경", e:"👓", cat:"object"}, {w:"신발", e:"👟", cat:"object"}, {w:"양말", e:"🧦", cat:"object"},
+    {w:"바지", e:"👖", cat:"object"}, {w:"치마", e:"👗", cat:"object"}, {w:"티셔츠", e:"👕", cat:"object"},
+    {w:"외투", e:"🧥", cat:"object"}, {w:"모자", e:"🧢", cat:"object"}, {w:"장갑", e:"🧤", cat:"object"},
+    {w:"지갑", e:"👛", cat:"object"}, {w:"우산", e:"☂️", cat:"object"}, {w:"열쇠", e:"🔑", cat:"object"},
+    {w:"빗", e:"🪮", cat:"object"}, {w:"마스크", e:"😷", cat:"object"}, {w:"장난감", e:"🧸", cat:"object"},
+    {w:"로봇", e:"🤖", cat:"object"}, {w:"자전거", e:"🚲", cat:"object"}, {w:"킥보드", e:"🛴", cat:"object"},
+    {w:"풍선", e:"🎈", cat:"object"}, {w:"공", e:"⚽", cat:"object"}, {w:"선글라스", e:"🕶️", cat:"object"},
+    {w:"망원경", e:"🔭", cat:"object"}, {w:"현미경", e:"🔬", cat:"object"}, {w:"나침반", e:"🧭", cat:"object"},
+    {w:"지도", e:"🗺️", cat:"object"}, {w:"지구본", e:"🌍", cat:"object"}, {w:"달력", e:"📅", cat:"object"},
+    {w:"돋보기", e:"🔍", cat:"object"}, {w:"테이프", e:"🩹", cat:"object"}, {w:"색종이", e:"📄", cat:"object"},
+    {w:"찰흙", e:"🟤", cat:"object"}, {w:"리모컨", e:"📱", cat:"object"}, {w:"이어폰", e:"🎧", cat:"object"},
+    {w:"충전기", e:"🔌", cat:"object"}, {w:"마우스", e:"🖱️", cat:"object"},
+
+    {w:"텔레비전", e:"📺", cat:"home"}, {w:"컴퓨터", e:"💻", cat:"home"}, {w:"스마트폰", e:"📱", cat:"home"},
+    {w:"전화기", e:"☎️", cat:"home"}, {w:"카메라", e:"📷", cat:"home"}, {w:"선풍기", e:"🌀", cat:"home"},
+    {w:"에어컨", e:"❄️", cat:"home"}, {w:"청소기", e:"🧹", cat:"home"}, {w:"세탁기", e:"🧺", cat:"home"},
+    {w:"냉장고", e:"🧊", cat:"home"}, {w:"전등", e:"💡", cat:"home"}, {w:"건전지", e:"🔋", cat:"home"},
+    {w:"침대", e:"🛏️", cat:"home"}, {w:"숟가락", e:"🥄", cat:"home"}, {w:"젓가락", e:"🥢", cat:"home"},
+    {w:"그릇", e:"🥣", cat:"home"}, {w:"소파", e:"🛋️", cat:"home"}, {w:"옷장", e:"🚪", cat:"home"},
+    {w:"식탁", e:"🍽️", cat:"home"}, {w:"가습기", e:"🌫️", cat:"home"}, {w:"스피커", e:"🔈", cat:"home"},
+    {w:"보일러", e:"🌡️", cat:"home"}, {w:"정수기", e:"💧", cat:"home"}, {w:"커피머신", e:"☕", cat:"home"},
+    {w:"전기밥솥", e:"🍚", cat:"home"}, {w:"커튼", e:"🪟", cat:"home"}, {w:"화장대", e:"🪞", cat:"home"},
+    {w:"램프", e:"🪔", cat:"home"}, {w:"난로", e:"♨️", cat:"home"}, {w:"액자", e:"🖼️", cat:"home"},
+    {w:"서랍장", e:"🗄️", cat:"home"}, {w:"책장", e:"📚", cat:"home"}, {w:"책꽂이", e:"📚", cat:"home"},
+    {w:"신발장", e:"👟", cat:"home"}, {w:"변기", e:"🚽", cat:"home"}, {w:"욕조", e:"🛁", cat:"home"},
+    {w:"샤워기", e:"🚿", cat:"home"}, {w:"냄비", e:"🍲", cat:"home"}, {w:"후라이팬", e:"🍳", cat:"home"},
+    {w:"도마", e:"🪵", cat:"home"}, {w:"식칼", e:"🔪", cat:"home"}, {w:"주전자", e:"🫖", cat:"home"},
+    {w:"다리미", e:"♨️", cat:"home"}, {w:"체중계", e:"⚖️", cat:"home"}, {w:"금고", e:"🔐", cat:"home"},
+
+    {w:"의사", e:"👨‍⚕️", cat:"job"}, {w:"간호사", e:"👩‍⚕️", cat:"job"}, {w:"경찰", e:"👮", cat:"job"},
+    {w:"소방관", e:"🧑‍🚒", cat:"job"}, {w:"요리사", e:"🧑‍🍳", cat:"job"}, {w:"가수", e:"🎤", cat:"job"},
+    {w:"화가", e:"👨‍🎨", cat:"job"}, {w:"판사", e:"🧑‍⚖️", cat:"job"}, {w:"비행사", e:"🧑‍✈️", cat:"job"},
+    {w:"우주인", e:"🧑‍🚀", cat:"job"}, {w:"과학자", e:"🧑‍🔬", cat:"job"}, {w:"회사원", e:"🧑‍💼", cat:"job"},
+    {w:"탐정", e:"🕵️", cat:"job"}, {w:"마술사", e:"🧙", cat:"job"}, {w:"운동선수", e:"🏃", cat:"job"},
+    {w:"배우", e:"🎭", cat:"job"}, {w:"기자", e:"📰", cat:"job"}, {w:"개발자", e:"💻", cat:"job"},
+    {w:"승무원", e:"✈️", cat:"job"}, {w:"선장", e:"🚢", cat:"job"}, {w:"건축가", e:"🏗️", cat:"job"},
+    {w:"약사", e:"💊", cat:"job"}, {w:"수의사", e:"🐾", cat:"job"}, {w:"프로그래머", e:"💻", cat:"job"},
+    {w:"제빵사", e:"🥖", cat:"job"}, {w:"미용사", e:"💇", cat:"job"}, {w:"어부", e:"🎣", cat:"job"},
+    {w:"목수", e:"🪚", cat:"job"}, {w:"정비사", e:"🔧", cat:"job"}, {w:"배달원", e:"🛵", cat:"job"},
+    {w:"택시기사", e:"🚕", cat:"job"}, {w:"은행원", e:"🏦", cat:"job"}, {w:"대통령", e:"🏛️", cat:"job"},
+    {w:"감독", e:"🎬", cat:"job"}, {w:"아나운서", e:"🎙️", cat:"job"}, {w:"성우", e:"🎙️", cat:"job"},
+    {w:"모델", e:"💃", cat:"job"}, {w:"경호원", e:"🕴️", cat:"job"}, {w:"기관사", e:"🚂", cat:"job"},
+
+    {w:"바다", e:"🌊", cat:"nature"}, {w:"산", e:"⛰️", cat:"nature"}, {w:"하늘", e:"☁️", cat:"nature"},
+    {w:"해", e:"☀️", cat:"nature"}, {w:"달", e:"🌙", cat:"nature"}, {w:"별", e:"⭐", cat:"nature"},
+    {w:"비", e:"🌧️", cat:"nature"}, {w:"눈", e:"❄️", cat:"nature"}, {w:"무지개", e:"🌈", cat:"nature"},
+    {w:"번개", e:"⚡", cat:"nature"}, {w:"우주", e:"🌌", cat:"nature"}, {w:"지구", e:"🌍", cat:"nature"},
+    {w:"로켓", e:"🚀", cat:"nature"}, {w:"나무", e:"🌳", cat:"nature"}, {w:"꽃", e:"🌸", cat:"nature"},
+    {w:"불", e:"🔥", cat:"nature"}, {w:"바람", e:"🌬️", cat:"nature"}, {w:"사막", e:"🏜️", cat:"nature"},
+    {w:"구름", e:"⛅", cat:"nature"}, {w:"화산", e:"🌋", cat:"nature"}, {w:"태양계", e:"🪐", cat:"nature"},
+    {w:"연못", e:"🐸", cat:"nature"}, {w:"계곡", e:"⛺", cat:"nature"}, {w:"얼음", e:"🧊", cat:"nature"},
+    {w:"안개", e:"🌫️", cat:"nature"}, {w:"풀잎", e:"🌿", cat:"nature"}, {w:"돌멩이", e:"🪨", cat:"nature"},
+    {w:"강", e:"🏞️", cat:"nature"}, {w:"숲", e:"🌲", cat:"nature"}, {w:"모래", e:"🏖️", cat:"nature"},
+    {w:"진흙", e:"🟤", cat:"nature"}, {w:"이슬", e:"💧", cat:"nature"}, {w:"태풍", e:"🌀", cat:"nature"},
+    {w:"지진", e:"💥", cat:"nature"}, {w:"빙하", e:"🧊", cat:"nature"}, {w:"쓰나미", e:"🌊", cat:"nature"},
+    {w:"우박", e:"🌨️", cat:"nature"}, {w:"눈보라", e:"🌨️", cat:"nature"}, {w:"장마", e:"☔", cat:"nature"},
+    {w:"소나기", e:"🌧️", cat:"nature"}
+];
+
+let currentCategory = 'all'; let currentDifficulty = 'easy'; let currentStageIndex = 0; let activeCard = null; let attemptsLeft = 2; let slotAssignments = {}; let autoTransitioning = false; 
+let randomizedCardDeck = [];
+let recentWords = []; 
+
+// 📌 ASI (세미콜론 자동 삽입) 버그를 원천 차단하는 완벽한 셔플 교환 로직
+function shuffleArray(array) {
+    let newArray = [...array];
+    for (let i = newArray.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const temp = newArray[i];
+        newArray[i] = newArray[j];
+        newArray[j] = temp;
+    }
+    return newArray;
+}
+
+function changeCategory(cat) {
+    currentCategory = cat;
+    ['all', 'elementary', 'hanja', 'animal', 'food', 'object', 'home', 'job', 'nature'].forEach(c => {
+        const btn = document.getElementById(`cat-${c}`);
+        if(btn) {
+            if(c === cat) {
+                btn.className = c === 'hanja' 
+                    ? "flex-none px-3 py-1 rounded-lg text-sm font-bold bg-[#4a90e2] text-white" 
+                    : "flex-none px-3 py-1 rounded-lg text-sm font-bold bg-[#ff9f1c] text-white";
+            } else {
+                btn.className = "flex-none px-3 py-1 rounded-lg text-sm font-bold bg-gray-100 text-gray-600";
+            }
+        }
+    });
+    currentStageIndex = 0; 
+    generateShuffledDeck(); 
+    initGameRound();
+}
+
+function changeDifficulty(diff) {
+    currentDifficulty = diff;
+    ['easy', 'normal', 'hard'].forEach(d => {
+        const btn = document.getElementById(`diff-${d}`);
+        if(btn) btn.className = d === diff ? "flex-none px-3 py-1 rounded-lg text-sm font-bold bg-[#ff5a5f] text-white" : "flex-none px-3 py-1 rounded-lg text-sm font-bold bg-gray-100 text-gray-600";
+    });
+    initGameRound(); 
+}
+
+function generateShuffledDeck() {
+    let filtered = wordDatabase;
+    if(currentCategory !== 'all') filtered = wordDatabase.filter(item => item.cat === currentCategory);
+    
+    if (filtered.length > 15) {
+        let poolWithoutRecents = filtered.filter(item => !recentWords.includes(item.w));
+        if (poolWithoutRecents.length > 5) filtered = poolWithoutRecents;
+    }
+    
+    randomizedCardDeck = shuffleArray(filtered);
+}
+
+function initGameRound() {
+    autoTransitioning = false; attemptsLeft = 2; updateHearts();
+    
+    document.getElementById('word-display-container').classList.remove('cursor-pointer', 'hover:scale-105');
+    document.getElementById('word-hint-text').classList.remove('opacity-100');
+    
+    if (randomizedCardDeck.length === 0) generateShuffledDeck();
+
+    let chosenCard = randomizedCardDeck.shift();
+    
+    recentWords.push(chosenCard.w);
+    if (recentWords.length > 15) recentWords.shift();
+
+    let charsArray = [...chosenCard.w];
+    let validIndices = [];
+    charsArray.forEach((c, idx) => {
+        if (parseHangul(c) !== null) validIndices.push(idx);
+    });
+    
+    if (validIndices.length === 0) { initGameRound(); return; }
+    
+    // 📌 단어 빈칸 위치 난수 배분 최적화 (첫 글자에만 몰리지 않도록 보완)
+    let targetIndex;
+    if (validIndices.length > 1) {
+        if (Math.random() > 0.4) {
+            let nonFirstIndices = validIndices.filter(i => i !== 0);
+            targetIndex = nonFirstIndices[Math.floor(Math.random() * nonFirstIndices.length)];
+        } else {
+            targetIndex = validIndices[0];
+        }
+    } else {
+        targetIndex = validIndices[0];
+    }
+
+    let targetChar = charsArray[targetIndex];
+    let targetParsed = parseHangul(targetChar);
+
+    activeCard = { 
+        word: chosenCard.w, 
+        targetIndex: targetIndex,
+        targetChar: targetChar,
+        emoji: chosenCard.e, 
+        cho: targetParsed.c, m: targetParsed.m, b: targetParsed.b, shape: targetParsed.shape, h: chosenCard.h 
+    };
+
+    currentStageIndex++;
+    document.getElementById('stage-badge').innerText = `카드 ${currentStageIndex}번`;
+    document.getElementById('card-emoji').innerText = activeCard.emoji;
+    
+    const hanjaDisplay = document.getElementById('hanja-display');
+    if (activeCard.h) {
+        hanjaDisplay.innerText = activeCard.h;
+        hanjaDisplay.classList.remove('hidden');
+    } else {
+        hanjaDisplay.classList.add('hidden');
+    }
+
+    const wordDisplay = document.getElementById('word-display');
+    wordDisplay.innerHTML = '';
+    
+    charsArray.forEach((char, idx) => {
+        const charBox = document.createElement('span');
+        if (idx === activeCard.targetIndex) {
+            charBox.className = "text-[#ff5a5f] border-b-4 border-dashed border-[#ff5a5f] mx-1 animate-pulse px-1";
+            charBox.innerText = "？"; charBox.id = "incomplete-char";
+        } else {
+            charBox.className = "text-gray-500 px-1"; charBox.innerText = char;
+        }
+        wordDisplay.appendChild(charBox);
+    });
+
+    const frame = document.getElementById('elkonin-frame');
+    frame.innerHTML = ''; frame.className = `hangeul-elkonin-grid ${activeCard.shape}`;
+
+    let slots = [];
+    if (activeCard.shape === 'shape-v-vowel' || activeCard.shape === 'shape-h-vowel') slots = [{role:'cho',area:'area-cho'},{role:'jung',area:'area-jung'}];
+    else if (activeCard.shape === 'shape-v-batchim' || activeCard.shape === 'shape-h-batchim') slots = [{role:'cho',area:'area-cho'},{role:'jung',area:'area-jung'},{role:'jong',area:'area-jong'}];
+    else if (activeCard.shape === 'shape-complex-vowel') slots = [{role:'cho',area:'area-cho'},{role:'jung1',area:'area-jung1'},{role:'jung2',area:'area-jung2'}];
+    else if (activeCard.shape === 'shape-complex-batchim') slots = [{role:'cho',area:'area-cho'},{role:'jung1',area:'area-jung1'},{role:'jung2',area:'area-jung2'},{role:'jong',area:'area-jong'}];
+
+    let parts = []; slotAssignments = {};
+
+    slots.forEach(s => {
+        slotAssignments[s.role] = null;
+        const slotEl = document.createElement('div');
+        let theme = s.role === 'cho' ? 'border-sky-400 bg-sky-50/50' : s.role.startsWith('jung') ? 'border-amber-400 bg-amber-50/50' : 'border-rose-400 bg-rose-50/50';
+        slotEl.className = `elkonin-box ${s.area} ${theme}`;
+        slotEl.id = `slot-${s.role}`;
+
+        slotEl.addEventListener('click', () => { if (!autoTransitioning && slotAssignments[s.role]) returnBlockToPool(slotAssignments[s.role], s.role); });
+        frame.appendChild(slotEl);
+
+        let txt = ""; let colorCls = "bg-sky-100 text-sky-800 border-sky-300";
+        if(s.role === 'cho') txt = activeCard.cho;
+        else if(s.role === 'jung' || s.role === 'jung1') { txt = activeCard.m[0]; colorCls = "bg-amber-100 text-amber-800 border-amber-300"; }
+        else if(s.role === 'jung2') { txt = activeCard.m[1]; colorCls = "bg-amber-100 text-amber-800 border-amber-300"; }
+        else if(s.role === 'jong') { txt = activeCard.b; colorCls = "bg-rose-100 text-rose-800 border-rose-300"; }
+        parts.push({ id: s.role + "_blk", text: txt, role: s.role, color: colorCls });
+    });
+
+    let numDummies = currentDifficulty === 'normal' ? 2 : currentDifficulty === 'hard' ? 4 : 0;
+    for (let i = 0; i < numDummies; i++) {
+        let isConsonant = Math.random() > 0.5;
+        let txt = isConsonant ? CHO[Math.floor(Math.random() * CHO.length)] : JUNG[Math.floor(Math.random() * JUNG.length)];
+        let attempts = 0; while (parts.some(p => p.text === txt) && attempts < 10) { txt = isConsonant ? CHO[Math.floor(Math.random() * CHO.length)] : JUNG[Math.floor(Math.random() * JUNG.length)]; attempts++; }
+        let colorCls = isConsonant ? "bg-sky-100 text-sky-800 border-sky-300" : "bg-amber-100 text-amber-800 border-amber-300";
+        parts.push({ id: "dummy_" + i, text: txt, role: "dummy", color: colorCls });
+    }
+
+    const pool = document.getElementById('blocks-pool'); pool.innerHTML = '';
+    
+    // 📌 무작위 셔플링 최종 적용
+    let shuffledParts = shuffleArray(parts);
+    
+    shuffledParts.forEach(p => {
+        const blk = document.createElement('div');
+        blk.id = p.id; 
+        blk.className = `${p.color} border-2 rounded-lg text-2xl font-bold w-12 h-12 flex items-center justify-center cursor-pointer shadow-sm transform active:scale-90 readable-text`;
+        blk.innerText = p.text;
+        blk.addEventListener('click', () => {
+            if (autoTransitioning) return;
+            playTextSound(p.text);
+            let emptyRole = Object.keys(slotAssignments).find(r => !slotAssignments[r]);
+            if (emptyRole) assignBlockToSlot(p.id, emptyRole);
+        });
+        pool.appendChild(blk);
+    });
+}
+
+function assignBlockToSlot(bId, targetRole) {
+    const bEl = document.getElementById(bId); const sEl = document.getElementById(`slot-${targetRole}`);
+    if (!bEl || !sEl) return;
+    let oldRole = Object.keys(slotAssignments).find(r => slotAssignments[r] === bId);
+    if (oldRole) { slotAssignments[oldRole] = null; const oldP = document.getElementById(`slot-${oldRole}`).querySelector('.puzzle-piece'); if (oldP) oldP.remove(); }
+    if (slotAssignments[targetRole]) returnBlockToPool(slotAssignments[targetRole], targetRole);
+    slotAssignments[targetRole] = bId;
+    const clone = document.createElement('div');
+    clone.className = `${bEl.className} puzzle-piece w-full h-full text-2xl shadow-none border-dashed animate-scale-up pointer-events-none rounded-lg`;
+    clone.innerText = bEl.innerText;
+    sEl.appendChild(clone);
+    bEl.style.opacity = '0.2'; bEl.style.pointerEvents = 'none';
+    checkPuzzleAutomated();
+}
+
+function returnBlockToPool(bId, role) {
+    if(slotAssignments[role] === bId) slotAssignments[role] = null;
+    const sEl = document.getElementById(`slot-${role}`);
+    if (sEl) { const p = sEl.querySelector('.puzzle-piece'); if (p) p.remove(); }
+    const orig = document.getElementById(bId); if (orig) { orig.style.opacity = '1'; orig.style.pointerEvents = 'auto'; }
+}
+
+function checkPuzzleAutomated() {
+    let allFilled = true; Object.keys(slotAssignments).forEach(role => { if (!slotAssignments[role]) allFilled = false; });
+    if (!allFilled) return;
+    let correct = true; Object.keys(slotAssignments).forEach(role => { if (slotAssignments[role] !== role + "_blk") correct = false; });
+    if (correct) handleSuccess(); else handleFailure();
+}
+
+function handleSuccess() {
+    autoTransitioning = true; confetti({ particleCount: 100, spread: 60, origin: {y: 0.6} });
+    const inc = document.getElementById('incomplete-char');
+    if (inc) { inc.innerText = activeCard.targetChar; inc.className = "text-green-500 mx-1"; }
+    
+    document.getElementById('word-display-container').classList.add('cursor-pointer', 'hover:scale-105');
+    document.getElementById('word-hint-text').classList.add('opacity-100');
+    
+    playTextSound(activeCard.word, true);
+    setTimeout(initGameRound, 2500);
+}
+
+function handleFailure() {
+    attemptsLeft--; updateHearts();
+    document.getElementById('board-parent').classList.add('shake-effect');
+    setTimeout(() => document.getElementById('board-parent').classList.remove('shake-effect'), 500);
+    setTimeout(() => { Object.keys(slotAssignments).forEach(role => { if (slotAssignments[role]) returnBlockToPool(slotAssignments[role], role); }); }, 600);
+    if (attemptsLeft <= 0) triggerAutoHelp();
+}
+
+function triggerAutoHelp() {
+    autoTransitioning = true;
+    Object.keys(slotAssignments).forEach(role => { if (slotAssignments[role]) returnBlockToPool(slotAssignments[role], role); });
+    setTimeout(() => {
+        Object.keys(slotAssignments).forEach((role, i) => { setTimeout(() => assignBlockToSlot(role + "_blk", role), (i + 1) * 200); });
+        setTimeout(() => {
+            const inc = document.getElementById('incomplete-char');
+            if (inc) { inc.innerText = activeCard.targetChar; inc.className = "text-red-500 mx-1"; }
+            
+            document.getElementById('word-display-container').classList.add('cursor-pointer', 'hover:scale-105');
+            document.getElementById('word-hint-text').classList.add('opacity-100');
+            
+            playTextSound(activeCard.word, true);
+            setTimeout(initGameRound, 2500);
+        }, Object.keys(slotAssignments).length * 250);
+    }, 500);
+}
+
+function updateHearts() {
+    const c = document.getElementById('hearts-container'); if(!c) return; c.innerHTML = '';
+    for(let i=0; i<2; i++) { const h = document.createElement('i'); h.className = i < attemptsLeft ? 'fa-solid fa-heart' : 'fa-regular fa-heart text-gray-300'; c.appendChild(h); }
+}
+
+window.addEventListener('DOMContentLoaded', () => { generateShuffledDeck(); initGameRound(); });
+</script>
+</body>
+</html>
